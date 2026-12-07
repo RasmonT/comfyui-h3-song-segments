@@ -1,6 +1,6 @@
 [project]
 name = "comfyui-h3-song-segments"
-version = "0.1.0"
+version = "0.1.1"
 description = "MiniMax H3 music videos from an existing song: cut the song into clips, lock the exact audio, join the clips with the original song."
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -13,4 +13,5 @@ Repository = "https://github.com/RasmonT/comfyui-h3-song-segments"
 [tool.comfy]
 PublisherId = "rasmont"
 DisplayName = "H3 Song Segments"
+Icon = "https://raw.githubusercontent.com/RasmonT/comfyui-h3-song-segments/main/icon.png"
 requires-comfyui = ">=0.44.0"
