@@ -38,7 +38,7 @@ class _AnyType(str):
 ANY = _AnyType("*")
 
 NO_LYRIC_TEXT = "the words heard in the locked audio"
-NO_SHOT_TEXT = "The camera stays steady on the singer."
+NO_CAMERA_TEXT = "The camera stays steady on the singer."
 
 DEFAULT_TEMPLATE = """subject_definitions:
 <Subject 1> is the singer, the person from <Picture 1>; face, hair and outfit follow <Picture 1>.
@@ -52,7 +52,7 @@ retention_analysis:
 
 detailed_description:
 A realistic music-video performance, one continuous take.
-[Shot 1] 00:00.000-{end}. From 00:00.200 to {end_minus} <Subject 1> (S1) sings to the camera with accurate lip sync to every word: <d>[English] {lyric}</d> Natural small movements in time with the music. {shot}
+[Shot 1] 00:00.000-{end}. From 00:00.200 to {end_minus} <Subject 1> (S1) sings to the camera with accurate lip sync to every word: <d>[English] {lyric}</d> Natural small movements in time with the music. {camera}
 
 overall_soundscape:
 The singer's voice, close and clear.
@@ -94,11 +94,16 @@ class H3SongSegment:
                 "project": ("STRING", {"default": "H3_song/song",
                                        "tooltip": "Folder/name inside the output folder. Segments are saved as <project>_seg01, _seg02, ..."}),
                 "prompt_template": ("STRING", {"multiline": True, "default": DEFAULT_TEMPLATE,
-                                               "tooltip": "Placeholders: {lyric} {shot} {end} {end_minus} {segment} {segments}"}),
-                "lyrics": ("STRING", {"multiline": True, "default": "",
-                                      "tooltip": "One line per segment: the words sung in that segment. Goes into {lyric}."}),
-                "shots": ("STRING", {"multiline": True, "default": "",
-                                     "tooltip": "One line per segment: camera and action for that segment. Goes into {shot}. With fewer lines than segments the last line is reused."}),
+                                               "tooltip": "Placeholders: {lyric} {camera} {end} {end_minus} {segment} {segments}. "
+                                                          "{shot} still works and means the same as {camera}."}),
+                "lyrics_per_segment": ("STRING", {"multiline": True, "default": "",
+                                                  "tooltip": "One line = one segment = one clip = one Run. This is not a shot inside the clip. "
+                                                             "Line 1 is the words sung in segment 1, line 2 in segment 2, and so on. Goes into {lyric}."}),
+                "camera_per_segment": ("STRING", {"multiline": True, "default": "",
+                                                  "tooltip": "One line = one segment = one clip = one Run. This is not a shot inside the clip. "
+                                                             "Line 1 is the camera and action for segment 1, line 2 for segment 2, and so on. "
+                                                             "Goes into {camera}. With fewer lines than segments the last line is reused. "
+                                                             "For several shots inside one clip, write [Shot 1], [Shot 2] ... in the prompt template."}),
             }
         }
 
@@ -117,7 +122,7 @@ class H3SongSegment:
                    "the frame count, the prompt for this segment and the file name to save it under.")
 
     def segment(self, audio, start_time, duration, whole_song, final_duration, continue_from_previous,
-                segment_index, project, prompt_template, lyrics, shots=""):
+                segment_index, project, prompt_template, lyrics_per_segment="", camera_per_segment=""):
         waveform = audio["waveform"]
         sample_rate = int(audio["sample_rate"])
         song_seconds = waveform.shape[-1] / sample_rate
@@ -141,13 +146,14 @@ class H3SongSegment:
         piece = _song_slice(waveform, sample_rate, segment_start, frames)
         padded = max(0.0, segment_start + seconds - song_seconds)
 
-        lines = [line.strip() for line in lyrics.splitlines() if line.strip()]
+        lines = [line.strip() for line in lyrics_per_segment.splitlines() if line.strip()]
         lyric = lines[index] if index < len(lines) else ""
-        shot_lines = [line.strip() for line in shots.splitlines() if line.strip()]
-        shot = shot_lines[min(index, len(shot_lines) - 1)] if shot_lines else NO_SHOT_TEXT
+        camera_lines = [line.strip() for line in camera_per_segment.splitlines() if line.strip()]
+        camera = camera_lines[min(index, len(camera_lines) - 1)] if camera_lines else NO_CAMERA_TEXT
         prompt = (prompt_template
                   .replace("{lyric}", lyric or NO_LYRIC_TEXT)
-                  .replace("{shot}", shot)
+                  .replace("{camera}", camera)
+                  .replace("{shot}", camera)   # old name of {camera}, kept so that older templates keep working
                   .replace("{end_minus}", seconds_tag(seconds - 0.2))
                   .replace("{end}", seconds_tag(seconds))
                   .replace("{segments}", str(count))
@@ -181,7 +187,7 @@ class H3SongSegment:
                 count, total_frames, total_frames / FPS, count))
             report.append("Frames per segment: {}".format(", ".join(str(f) for f in frames_list)))
             if not lyric:
-                report.append("No lyrics line for this segment (line {} of the lyrics box is empty).".format(index + 1))
+                report.append("No lyrics line for this segment (line {} of lyrics_per_segment is empty).".format(index + 1))
         if use_previous:
             report.append("Starts on the last frame of {} (no cut).".format(previous_name))
         elif whole_song and continue_from_previous:

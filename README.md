@@ -41,21 +41,55 @@ Video Combine from VideoHelperSuite. The three nodes of this pack need no other 
 Each run makes one segment. Segment lengths are rounded to the model's frame grid (17k + 5 frames at 24 fps),
 and the audio for each segment is cut to exactly that length, so the segments line up with the song without drift.
 
-`lyrics`: one line per segment, the words sung in that segment. It replaces `{lyric}` in the prompt template.
-`shots`: one line per segment, the camera and action for that segment. It replaces `{shot}`. With fewer lines than
-segments the last line is reused.
+`lyrics_per_segment`: one line = one segment = one clip = one Run. Line 1 is the words sung in segment 1, line 2 in
+segment 2, and so on. It replaces `{lyric}` in the prompt template.
+`camera_per_segment`: one line = one segment = one clip = one Run. Line 1 is the camera and action for segment 1, and
+so on. It replaces `{camera}`. With fewer lines than segments the last line is reused.
 
-Other placeholders: `{end}`, `{end_minus}` (clip end time and end minus 0.2 s, in `SS.mmm` form), `{segment}`, `{segments}`.
+Neither box is a list of shots inside one clip; see [Segment vs shot](#segment-vs-shot).
+
+`{shot}` is the old name of `{camera}` and still works. Other placeholders: `{end}`, `{end_minus}` (clip end time and end minus 0.2 s, in `SS.mmm` form), `{segment}`, `{segments}`.
 
 ## Cut or no cut between segments
 
 `continue_from_previous` on the Song Segment node:
 
-- **OFF**: every segment is a new shot. There is a cut at each segment border. Use `shots` to make each one different.
+- **OFF**: every segment is a new shot. There is a cut at each segment border. Use `camera_per_segment` to make each one different.
 - **ON**: from segment 2 on, the clip starts on the last frame of the previous segment, so the video goes on without a cut.
   The node gives that frame (`previous_frame`) and a switch (`continue`); wire them into two core
   `Add Guide for MiniMax H3` nodes (one per sampling pass, each on that pass's latent) behind a core `Switch` node.
-  Write the `shots` line as what happens next, not as a new opening shot.
+  Write the `camera_per_segment` line as what happens next, not as a new opening shot.
+
+## Segment vs shot
+
+The two words mean different things here:
+
+- A **segment** is one clip made by one Run (max 15 s). The node cuts the song into segments.
+- A **shot** is a `[Shot N]` block of the MiniMax H3 prompt format: one camera set-up **inside** a clip. One clip can
+  hold several shots.
+
+So there are two ways to get several shots in a video:
+
+**A) Several shots inside one clip.** Write several `[Shot N]` blocks with your own times in the prompt template.
+All of them belong to the same segment (max 15 s). The last shot can end with `{end}` / `{end_minus}` so that it
+always closes on the real end of the clip. Example with two shots:
+
+```
+detailed_description:
+A realistic music-video performance.
+[Shot 1] 00:00.000-00:07.000. Medium shot, the camera is still. From 00:00.200 to 00:06.800 <Subject 1> (S1) sings to the camera with accurate lip sync: <d>[English] the words sung in the first seven seconds</d>
+[Shot 2] 00:07.000-{end}. Close-up on the face. From 00:07.200 to {end_minus} <Subject 1> (S1) keeps singing with accurate lip sync: <d>[English] the words sung in the rest of the clip</d> {camera}
+```
+
+`{lyric}` holds the whole line of the segment, so with several shots write the words of each shot by hand as above,
+or put `{lyric}` into one shot only. Not tested yet: whether lip sync to the locked song stays exact across a cut
+inside one segment.
+
+**B) Several segments.** `whole_song` ON, one line per segment in `lyrics_per_segment` and `camera_per_segment`.
+Every segment is its own clip and its own Run; with `continue_from_previous` OFF there is a cut at each border.
+
+Both can be combined: several segments, each with several `[Shot N]` blocks in the template. The template is the
+same for every segment, so the shot times in it are the same in every segment.
 
 To re-do one segment: set `segment_index` to it (fixed), run once, then turn `join_now` ON on the Join node and run again.
 
@@ -64,3 +98,12 @@ To re-do one segment: set `segment_index` to it (fixed), run once, then turn `jo
 - With `continue_from_previous` ON the first frame of a segment repeats the last frame of the previous one (one frame, 1/24 s).
 - The lock uses ComfyUI's own masked sampling for MiniMax H3 (a noise mask on the audio stream). No model patch.
 - No network access, no external programs. Joining uses PyAV, which ComfyUI ships with.
+
+## Changelog
+
+- **0.2.0** - Inputs of H3 Song Segment renamed: `lyrics` -> `lyrics_per_segment`, `shots` -> `camera_per_segment`
+  (same order, same meaning). New placeholder `{camera}`; `{shot}` still works. Tooltips and README now say plainly
+  that one line is one segment, not a shot inside the clip. **Workflows saved with 0.1.x open with these two
+  boxes empty: type the lyrics and camera lines in again.** If you send prompts through the API, use the new input names.
+- **0.1.1** - Icon added.
+- **0.1.0** - First release.
